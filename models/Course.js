@@ -574,16 +574,23 @@ const CourseSchema = new mongoose.Schema(
      * COURSE PRICE
      * --------------------------------------------------------
      *
-     * Your current business rule is R1,200 per course.
+     * Your current business rule is R1,420 per course.
      *
-     * The controller will also force this value to 1200 so
+     * The controller will also force this value to 1420 so
      * admins cannot accidentally create a course at another
      * price.
      */
     price: {
       type: Number,
-      default: 1200,
+      default: 1420,
       min: 0,
+    },
+
+    // Google Play one-time product ID configured for this course in Play Console.
+    googlePlayProductId: {
+      type: String,
+      trim: true,
+      default: "",
     },
 
     image: {

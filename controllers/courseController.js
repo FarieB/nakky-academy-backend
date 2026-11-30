@@ -1075,7 +1075,7 @@ exports.createCourse = async (
                 /**
                  * FIXED COURSE PRICE
                  */
-                price: 1200,
+                price: 1420,
 
                 published:
                     Boolean(published),
@@ -1231,9 +1231,9 @@ exports.updateCourse = async (
         }
 
         /**
-         * Course price is ALWAYS R1,200.
+         * Course price is ALWAYS R1,420.
          */
-        course.price = 1200;
+        course.price = 1420;
 
         if (published !== undefined) {
             course.published =
@@ -2425,7 +2425,7 @@ exports.enrollCourse = async (
                 student: req.user._id,
                 course: course._id,
                 paymentStatus: "pending",
-                coursePrice: 1200,
+                coursePrice: 1420,
             });
 
         return res.status(201).json({

@@ -1260,6 +1260,250 @@ const getCoursePayment = async (
 };
 
 
+
+
+// =====================================================
+// VERIFY AND APPLY GOOGLE PLAY PURCHASE
+// The purchase token is always verified with Google.
+// Never trust a client-supplied amount or success flag.
+// =====================================================
+
+const crypto = require("crypto");
+const googlePlay = require("./googlePlayService");
+const User = require("../models/user");
+
+const createGooglePlayPaymentReference = (purchaseToken) =>
+    "GP-" + crypto.createHash("sha256").update(purchaseToken).digest("hex");
+
+const verifyGooglePlayPurchase = async (user, payload = {}) => {
+    const { purchaseToken, productId, purchaseType, courseId, planId } = payload;
+
+    if (!purchaseToken || !productId || !purchaseType) {
+        throw new Error("Purchase token, product ID and purchase type are required.");
+    }
+
+    if (!["course", "employer_subscription", "candidate_verification"].includes(purchaseType)) {
+        throw new Error("Unsupported Google Play purchase type.");
+    }
+
+    // A token can only be applied once in Nakky Academy.
+    const tokenReference = createGooglePlayPaymentReference(purchaseToken);
+    const alreadyRecorded = await Payment.findOne({
+        paymentReference: tokenReference,
+        status: "paid"
+    });
+    if (alreadyRecorded) {
+        if (alreadyRecorded.user.toString() !== user._id.toString()) {
+            throw new Error("This Google Play purchase has already been linked to another account.");
+        }
+        return { success: true, alreadyProcessed: true, paymentId: alreadyRecorded._id };
+    }
+
+    let referenceId;
+    let amount;
+    let relatedSubscription = null;
+    let relatedEnrollment = null;
+    let expiryDate = null;
+    let autoRenewing = null;
+    let basePlanId = null;
+    let productPurchase = null;
+    let subscriptionPurchase = null;
+
+    if (purchaseType === "course") {
+        if (!courseId) throw new Error("Course ID is required.");
+        const course = await Course.findById(courseId);
+        if (!course || !course.published) throw new Error("Course is unavailable.");
+        if (!course.googlePlayProductId || course.googlePlayProductId !== productId) {
+            throw new Error("Google Play product does not match this course.");
+        }
+
+        relatedEnrollment = await Enrollment.findOne({ student: user._id, course: course._id });
+        if (relatedEnrollment && relatedEnrollment.paymentStatus === "paid") {
+            throw new Error("You already have access to this course.");
+        }
+        if (!relatedEnrollment) {
+            relatedEnrollment = await Enrollment.create({
+                student: user._id,
+                course: course._id,
+                paymentStatus: "pending",
+                coursePrice: course.price
+            });
+        }
+
+        productPurchase = await googlePlay.getProductPurchase(productId, purchaseToken);
+        if (Number(productPurchase.purchaseState) !== 0) {
+            throw new Error("Google Play has not confirmed this course purchase.");
+        }
+        referenceId = relatedEnrollment._id;
+        amount = course.price;
+    }
+
+    if (purchaseType === "employer_subscription") {
+        if (user.role !== "employer" || !planId) throw new Error("A valid employer subscription plan is required.");
+        const plan = await SubscriptionPlan.findById(planId);
+        if (!plan || !plan.isActive || plan.planType !== "employer") {
+            throw new Error("Employer subscription plan is unavailable.");
+        }
+        if (plan.googlePlayProductId !== productId) {
+            throw new Error("Google Play product does not match this subscription plan.");
+        }
+
+        if (plan.billingType === "one_time") {
+            productPurchase = await googlePlay.getProductPurchase(productId, purchaseToken);
+            if (Number(productPurchase.purchaseState) !== 0) {
+                throw new Error("Google Play has not confirmed this subscription purchase.");
+            }
+        } else {
+            subscriptionPurchase = await googlePlay.getSubscriptionPurchase(purchaseToken);
+            const lineItem = (subscriptionPurchase.lineItems || []).find(item =>
+                item.productId === productId &&
+                (!plan.googlePlayBasePlanId || item.offerDetails?.basePlanId === plan.googlePlayBasePlanId)
+            );
+            if (!lineItem) throw new Error("Google Play subscription does not match the selected plan.");
+            expiryDate = lineItem.expiryTime ? new Date(lineItem.expiryTime) : null;
+            if (!expiryDate || expiryDate <= new Date()) {
+                throw new Error("Google Play subscription is not currently active.");
+            }
+            const state = subscriptionPurchase.subscriptionState || "";
+            if (!["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD"].includes(state)) {
+                throw new Error("Google Play subscription is not active.");
+            }
+            autoRenewing = Boolean(lineItem.autoRenewingPlan);
+            basePlanId = lineItem.offerDetails?.basePlanId || null;
+        }
+
+        const existingActive = await Subscription.findOne({
+            employer: user._id,
+            status: "active",
+            endDate: { $gte: new Date() }
+        });
+        if (existingActive) throw new Error("You already have an active employer subscription.");
+
+        relatedSubscription = await Subscription.create({
+            employer: user._id,
+            plan: plan._id,
+            amount: plan.price,
+            status: "pending",
+            googlePlayProductId: productId,
+            googlePlayBasePlanId: basePlanId
+        });
+        referenceId = relatedSubscription._id;
+        amount = plan.price;
+    }
+
+    if (purchaseType === "candidate_verification") {
+        if (user.role !== "candidate") throw new Error("Only candidate accounts can purchase verification.");
+        const configuredProductId = process.env.GOOGLE_PLAY_CANDIDATE_PRODUCT_ID;
+        if (!configuredProductId || configuredProductId !== productId) {
+            throw new Error("Candidate verification product is not configured or does not match.");
+        }
+        const configuredPrice = Number(process.env.GOOGLE_PLAY_CANDIDATE_PRICE_ZAR);
+        if (!Number.isFinite(configuredPrice) || configuredPrice <= 0) {
+            throw new Error("GOOGLE_PLAY_CANDIDATE_PRICE_ZAR must be configured before candidate purchases can be verified.");
+        }
+
+        const profile = await CandidateProfile.findOne({ user: user._id });
+        if (!profile) throw new Error("Candidate profile not found.");
+
+        subscriptionPurchase = await googlePlay.getSubscriptionPurchase(purchaseToken);
+        const lineItem = (subscriptionPurchase.lineItems || []).find(item => item.productId === productId);
+        if (!lineItem) throw new Error("Google Play subscription does not match candidate verification.");
+        expiryDate = lineItem.expiryTime ? new Date(lineItem.expiryTime) : null;
+        if (!expiryDate || expiryDate <= new Date() ||
+            !["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD"].includes(subscriptionPurchase.subscriptionState || "")) {
+            throw new Error("Candidate verification purchase is not active.");
+        }
+        autoRenewing = Boolean(lineItem.autoRenewingPlan);
+        basePlanId = lineItem.offerDetails?.basePlanId || null;
+        referenceId = profile._id;
+        amount = configuredPrice;
+    }
+
+    // Acknowledge only after Google has confirmed the purchase and before granting access.
+    const acknowledged = purchaseType === "employer_subscription" && relatedSubscription
+        ? (relatedSubscription && (await SubscriptionPlan.findById(relatedSubscription.plan))?.billingType === "one_time"
+            ? await googlePlay.acknowledgeProduct(productId, purchaseToken)
+            : await googlePlay.acknowledgeSubscription(purchaseToken))
+        : purchaseType === "candidate_verification"
+            ? await googlePlay.acknowledgeSubscription(purchaseToken)
+            : await googlePlay.acknowledgeProduct(productId, purchaseToken);
+
+    const payment = await Payment.create({
+        user: user._id,
+        type: purchaseType === "course" ? "course" : purchaseType === "candidate_verification" ? "verification" : "subscription",
+        referenceId,
+        amount,
+        currency: "ZAR",
+        status: "paid",
+        paymentMethod: "google_play",
+        paymentReference: tokenReference,
+        transactionReference: productPurchase?.orderId || subscriptionPurchase?.latestOrderId || null,
+        paymentDate: new Date(),
+        googlePlayProductId: productId,
+        googlePlayBasePlanId: basePlanId,
+        googlePlayPurchaseToken: purchaseToken,
+        googlePlayOrderId: productPurchase?.orderId || subscriptionPurchase?.latestOrderId || null,
+        googlePlayPurchaseState: purchaseType === "course" || (purchaseType === "employer_subscription" && productPurchase)
+            ? "PURCHASED"
+            : subscriptionPurchase?.subscriptionState || "ACTIVE",
+        googlePlayExpiryDate: expiryDate,
+        googlePlayAutoRenewing: autoRenewing,
+        googlePlayAcknowledgedAt: new Date()
+    });
+
+    if (purchaseType === "course") {
+        relatedEnrollment.paymentReference = payment._id;
+        relatedEnrollment.paymentStatus = "paid";
+        relatedEnrollment.paymentDate = new Date();
+        await relatedEnrollment.save();
+    }
+
+    if (purchaseType === "employer_subscription") {
+        relatedSubscription.payment = payment._id;
+        relatedSubscription.googlePlayPurchaseToken = purchaseToken;
+        await relatedSubscription.save();
+        await activateSubscription(user._id, relatedSubscription._id);
+        if (expiryDate) {
+            relatedSubscription.endDate = expiryDate;
+            relatedSubscription.autoRenewing = autoRenewing;
+            await relatedSubscription.save();
+            await User.findByIdAndUpdate(user._id, {
+                subscriptionExpiry: expiryDate,
+                subscriptionStatus: "active",
+                currentSubscription: relatedSubscription._id
+            });
+        } else {
+            const plan = await SubscriptionPlan.findById(relatedSubscription.plan);
+            if (plan?.billingType === "one_time") {
+                await googlePlay.consumeProduct(productId, purchaseToken);
+            }
+        }
+    }
+
+    if (purchaseType === "candidate_verification") {
+        const profile = await CandidateProfile.findById(referenceId);
+        profile.profileVerified = true;
+        await profile.save();
+        await User.findByIdAndUpdate(user._id, {
+            isVerified: true,
+            verificationStatus: "verified",
+            verifiedBadge: true,
+            hasPaidVerificationFee: true,
+            subscriptionStatus: "active",
+            subscriptionExpiry: expiryDate
+        });
+    }
+
+    return {
+        success: true,
+        paymentId: payment._id,
+        paymentStatus: payment.status,
+        purchaseType,
+        expiryDate,
+        autoRenewing
+    };
+};
+
 module.exports = {
 
     createSubscriptionPayment,
@@ -1272,6 +1516,7 @@ module.exports = {
 
     approvePayment,
 
-    rejectPayment
+    rejectPayment,
+    verifyGooglePlayPurchase
 
 };

@@ -108,7 +108,6 @@ const PaymentSchema = new mongoose.Schema(
         googlePlayPurchaseState: { type: String, default: null },
         googlePlayExpiryDate: { type: Date, default: null },
         googlePlayAutoRenewing: { type: Boolean, default: null },
-        googlePlayAcknowledgedAt: { type: Date, default: null },
 
         // ============================================
         // TRANSACTION REFERENCE

@@ -32,6 +32,32 @@ const SubscriptionSchema = new mongoose.Schema({
         type: Date
     },
 
+    googlePlayProductId: {
+        type: String,
+        default: null
+    },
+
+    googlePlayBasePlanId: {
+        type: String,
+        default: null
+    },
+
+    googlePlayPurchaseToken: {
+        type: String,
+        default: null,
+        select: false
+    },
+
+    autoRenewing: {
+        type: Boolean,
+        default: null
+    },
+
+    cancelledAt: {
+        type: Date,
+        default: null
+    },
+
     status: {
         type: String,
         enum: [

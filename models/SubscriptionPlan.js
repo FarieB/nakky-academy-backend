@@ -31,6 +31,26 @@ const SubscriptionPlanSchema = new mongoose.Schema(
       required: true,
     },
 
+    // Google Play Console product mapping.
+    googlePlayProductId: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    googlePlayBasePlanId: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    // subscription = auto-renewing plan; one_time = prepaid duration such as 120 days.
+    billingType: {
+      type: String,
+      enum: ["subscription", "one_time"],
+      default: "subscription",
+    },
+
     candidateContactLimit: {
       type: Number,
       default: -1,

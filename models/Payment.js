@@ -79,7 +79,8 @@ const PaymentSchema = new mongoose.Schema(
             enum: [
                 "eft",
                 "payfast",
-                "voucher"
+                "voucher",
+                "google_play"
             ],
             default: "eft"
         },
@@ -95,6 +96,19 @@ const PaymentSchema = new mongoose.Schema(
             unique: true
         },
 
+
+        // ============================================
+        // GOOGLE PLAY PURCHASE METADATA
+        // ============================================
+
+        googlePlayProductId: { type: String, default: null },
+        googlePlayBasePlanId: { type: String, default: null },
+        googlePlayPurchaseToken: { type: String, default: null, select: false },
+        googlePlayOrderId: { type: String, default: null },
+        googlePlayPurchaseState: { type: String, default: null },
+        googlePlayExpiryDate: { type: Date, default: null },
+        googlePlayAutoRenewing: { type: Boolean, default: null },
+        googlePlayAcknowledgedAt: { type: Date, default: null },
 
         // ============================================
         // TRANSACTION REFERENCE
@@ -181,6 +195,11 @@ const PaymentSchema = new mongoose.Schema(
     {
         timestamps: true
     }
+);
+
+PaymentSchema.index(
+    { googlePlayPurchaseToken: 1 },
+    { unique: true, sparse: true }
 );
 
 module.exports =

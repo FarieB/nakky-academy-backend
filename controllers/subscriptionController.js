@@ -132,3 +132,40 @@ exports.getMySubscription = async (req, res) => {
         });
     }
 };
+
+// ==========================================
+// ADMIN: Update Google Play product mapping
+// for an existing subscription plan.
+// ==========================================
+exports.updateGooglePlayPlan = async (req, res) => {
+    try {
+        if (req.user.role !== "admin") {
+            return res.status(403).json({ message: "Admin access only." });
+        }
+
+        const plan = await SubscriptionPlan.findById(req.params.planId);
+        if (!plan) {
+            return res.status(404).json({ message: "Subscription plan not found." });
+        }
+
+        const { googlePlayProductId, googlePlayBasePlanId, billingType } = req.body;
+
+        if (googlePlayProductId !== undefined) {
+            plan.googlePlayProductId = String(googlePlayProductId || "").trim();
+        }
+        if (googlePlayBasePlanId !== undefined) {
+            plan.googlePlayBasePlanId = String(googlePlayBasePlanId || "").trim();
+        }
+        if (billingType !== undefined) {
+            if (!["subscription", "one_time"].includes(billingType)) {
+                return res.status(400).json({ message: "billingType must be subscription or one_time." });
+            }
+            plan.billingType = billingType;
+        }
+
+        await plan.save();
+        return res.json({ message: "Google Play plan mapping updated.", plan });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};

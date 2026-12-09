@@ -66,3 +66,18 @@ Example JSON body:
 ```
 
 For the 120-day employer package, set `billingType` to `one_time` and omit the base plan ID. For each course, an admin can set `googlePlayProductId` when creating or updating the course.
+
+
+## Mobile app setup (Expo SDK 57)
+
+The mobile app uses `expo-iap` and must run as a custom native development/release build. It will not work in Expo Go.
+
+On the Windows development machine:
+
+1. Use Node.js 22.13.x for Expo SDK 57.
+2. In the mobile project folder, run `npx expo install expo-iap` to align the package and refresh `package-lock.json`.
+3. Run `npx expo prebuild --platform android` to generate/update the Android native project. Do not use `--clean` unless you intentionally want to regenerate all native files.
+4. Build and install a development build on a real Android device with `npx expo run:android --device`.
+5. For a local release APK, run `gradlew.bat assembleRelease` from the generated `android` folder after configuring the release signing credentials.
+
+Expo SDK 57 already uses the Kotlin 2.1.20 toolchain expected by the current Expo IAP setup; do not force a newer Kotlin compiler override. Google Play Billing testing requires a real device and an app uploaded to an internal testing track with products configured in Play Console.

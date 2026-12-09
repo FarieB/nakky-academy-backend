@@ -17,6 +17,9 @@ exports.createPlan = async (req, res) => {
             price,
             durationDays,
             description,
+            googlePlayProductId,
+            googlePlayBasePlanId,
+            billingType,
         } = req.body;
 
         const existingPlan = await SubscriptionPlan.findOne({
@@ -34,6 +37,12 @@ exports.createPlan = async (req, res) => {
             price,
             durationDays,
             description,
+            googlePlayProductId:
+                String(googlePlayProductId || "").trim(),
+            googlePlayBasePlanId:
+                String(googlePlayBasePlanId || "").trim(),
+            billingType:
+                billingType === "one_time" ? "one_time" : "subscription",
         });
 
         return res.status(201).json({

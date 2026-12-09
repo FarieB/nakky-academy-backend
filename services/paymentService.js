@@ -1161,7 +1161,8 @@ const getCoursePayment = async (
             course: {
                 _id: course._id,
                 title: course.title,
-                price: course.price
+                price: course.price,
+                googlePlayProductId: course.googlePlayProductId || null
             },
 
             enrollment: null,
@@ -1220,7 +1221,8 @@ const getCoursePayment = async (
         course: {
             _id: course._id,
             title: course.title,
-            price: course.price
+            price: course.price,
+            googlePlayProductId: course.googlePlayProductId || null
         },
 
         enrollment: {

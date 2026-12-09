@@ -16,6 +16,17 @@ const upload =
 
 
 // =====================================================
+// VERIFY GOOGLE PLAY PURCHASE
+// =====================================================
+
+router.post(
+    "/google-play/verify",
+    authMiddleware,
+    paymentController.verifyGooglePlayPurchase
+);
+
+
+// =====================================================
 // CREATE EMPLOYER SUBSCRIPTION PAYMENT
 // =====================================================
 

@@ -1509,8 +1509,7 @@ const verifyGooglePlayPurchase = async (user, payload = {}) => {
             ? "PURCHASED"
             : subscriptionPurchase?.subscriptionState || "ACTIVE",
         googlePlayExpiryDate: expiryDate,
-        googlePlayAutoRenewing: autoRenewing,
-        googlePlayAcknowledgedAt: new Date()
+        googlePlayAutoRenewing: autoRenewing
     });
 
     if (purchaseType === "course") {

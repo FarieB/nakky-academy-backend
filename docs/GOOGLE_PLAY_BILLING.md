@@ -9,6 +9,16 @@ Create and activate the products in Google Play Console before testing purchases
 - Employer 120-day plan: one-time in-app product. Set `googlePlayProductId` and `billingType: "one_time"` on its `SubscriptionPlan`. Its Nakky entitlement duration is controlled by `durationDays`.
 - Student courses: one-time, non-consumable in-app products. Set each course's `googlePlayProductId`. Course price is R1,420 in Nakky Academy.
 
+## One-time course price migration
+
+After pulling the backend changes and before taking Google Play payments, run this once from the backend project folder:
+
+```bash
+npm run migrate:course-price
+```
+
+This updates existing course records to the fixed R1,420 price. New and edited courses are already saved at R1,420.
+
 ## Server configuration
 
 Set these environment variables on the backend host:

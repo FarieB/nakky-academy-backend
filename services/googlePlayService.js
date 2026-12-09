@@ -44,12 +44,10 @@ const getAccessToken = async () => {
         exp: now + 3600
     });
     const unsignedAssertion = header + "." + claims;
-    const signature = crypto
-        .createSign("RSA-SHA256")
-        .update(unsignedAssertion)
-        .end()
-        .sign(credentials.private_key)
-        .toString("base64url");
+    const signer = crypto.createSign("RSA-SHA256");
+    signer.update(unsignedAssertion);
+    signer.end();
+    const signature = signer.sign(credentials.private_key).toString("base64url");
     const assertion = unsignedAssertion + "." + signature;
 
     const tokenResponse = await axios.post(

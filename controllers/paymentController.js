@@ -720,3 +720,21 @@ exports.rejectPayment =
         }
 
     };
+
+
+// =====================================================
+// VERIFY GOOGLE PLAY PURCHASE
+// =====================================================
+
+exports.verifyGooglePlayPurchase = async (req, res) => {
+    try {
+        const result = await paymentService.verifyGooglePlayPurchase(req.user, req.body);
+        return res.status(200).json(result);
+    } catch (err) {
+        console.error("GOOGLE PLAY PURCHASE VERIFICATION ERROR:", err);
+        return res.status(400).json({
+            success: false,
+            message: err.message || "Unable to verify Google Play purchase."
+        });
+    }
+};

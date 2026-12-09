@@ -1,33 +1,69 @@
-const { google } = require("googleapis");
+const axios = require("axios");
+const crypto = require("crypto");
+const jwt = require("jsonwebtoken");
 
-let publisherClient;
+let cachedAccessToken = null;
+let cachedAccessTokenExpiry = 0;
+let cachedPubSubCerts = null;
+let cachedPubSubCertsExpiry = 0;
 
-const getPublisherClient = () => {
-    if (publisherClient) return publisherClient;
-
+const parseServiceAccount = () => {
     const rawCredentials = process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON;
     if (!rawCredentials) {
         throw new Error("Google Play service account is not configured.");
     }
 
-    let credentials;
     try {
-        credentials = JSON.parse(rawCredentials);
-    } catch (_error) {
-        throw new Error("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON must contain valid JSON.");
+        const credentials = JSON.parse(rawCredentials);
+        if (!credentials.client_email || !credentials.private_key) {
+            throw new Error("Missing client_email or private_key.");
+        }
+        credentials.private_key = credentials.private_key.replace(/\\n/g, "\n");
+        return credentials;
+    } catch (error) {
+        throw new Error("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON must contain valid service-account JSON: " + error.message);
+    }
+};
+
+const base64UrlJson = (value) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+
+const getAccessToken = async () => {
+    if (cachedAccessToken && Date.now() < cachedAccessTokenExpiry) {
+        return cachedAccessToken;
     }
 
-    const auth = new google.auth.GoogleAuth({
-        credentials,
-        scopes: ["https://www.googleapis.com/auth/androidpublisher"]
+    const credentials = parseServiceAccount();
+    const now = Math.floor(Date.now() / 1000);
+    const header = base64UrlJson({ alg: "RS256", typ: "JWT" });
+    const claims = base64UrlJson({
+        iss: credentials.client_email,
+        scope: "https://www.googleapis.com/auth/androidpublisher",
+        aud: credentials.token_uri || "https://oauth2.googleapis.com/token",
+        iat: now,
+        exp: now + 3600
     });
+    const unsignedAssertion = header + "." + claims;
+    const signature = crypto
+        .createSign("RSA-SHA256")
+        .update(unsignedAssertion)
+        .end()
+        .sign(credentials.private_key)
+        .toString("base64url");
+    const assertion = unsignedAssertion + "." + signature;
 
-    publisherClient = google.androidpublisher({
-        version: "v3",
-        auth
-    });
+    const tokenResponse = await axios.post(
+        credentials.token_uri || "https://oauth2.googleapis.com/token",
+        new URLSearchParams({
+            grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            assertion
+        }).toString(),
+        { headers: { "Content-Type": "application/x-www-form-urlencoded" }, timeout: 15000 }
+    );
 
-    return publisherClient;
+    cachedAccessToken = tokenResponse.data.access_token;
+    cachedAccessTokenExpiry = Date.now() + (Number(tokenResponse.data.expires_in || 3600) - 60) * 1000;
+    return cachedAccessToken;
 };
 
 const getPackageName = () => {
@@ -38,64 +74,68 @@ const getPackageName = () => {
     return packageName;
 };
 
-const getProductPurchase = async (productId, purchaseToken) => {
-    const api = getPublisherClient();
-    const response = await api.purchases.products.get({
-        packageName: getPackageName(),
-        productId,
-        token: purchaseToken
-    });
+const publisherRequest = async (path) => {
+    const accessToken = await getAccessToken();
+    const response = await axios.get(
+        "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/" +
+            encodeURIComponent(getPackageName()) + "/" + path,
+        {
+            headers: { Authorization: "Bearer " + accessToken },
+            timeout: 15000
+        }
+    );
     return response.data;
 };
 
-const getSubscriptionPurchase = async (purchaseToken) => {
-    const api = getPublisherClient();
-    const response = await api.purchases.subscriptionsv2.get({
-        packageName: getPackageName(),
-        token: purchaseToken
+const getProductPurchase = (productId, purchaseToken) =>
+    publisherRequest(
+        "purchases/products/" + encodeURIComponent(productId) +
+        "/tokens/" + encodeURIComponent(purchaseToken)
+    );
+
+const getSubscriptionPurchase = (purchaseToken) =>
+    publisherRequest(
+        "purchases/subscriptionsv2/tokens/" + encodeURIComponent(purchaseToken)
+    );
+
+const getPubSubCertificates = async () => {
+    if (cachedPubSubCerts && Date.now() < cachedPubSubCertsExpiry) {
+        return cachedPubSubCerts;
+    }
+
+    const response = await axios.get("https://www.googleapis.com/oauth2/v1/certs", {
+        timeout: 10000
     });
-    return response.data;
+    cachedPubSubCerts = response.data;
+    cachedPubSubCertsExpiry = Date.now() + 60 * 60 * 1000;
+    return cachedPubSubCerts;
 };
 
 const verifyPubSubToken = async (idToken, audience) => {
-    const oauth = new google.auth.OAuth2();
-    const ticket = await oauth.verifyIdToken({ idToken, audience });
-    return ticket.getPayload();
-};
+    const decoded = jwt.decode(idToken, { complete: true });
+    const keyId = decoded?.header?.kid;
+    if (!keyId) {
+        throw new Error("Pub/Sub OIDC token has no signing key ID.");
+    }
 
-const acknowledgeProduct = async (productId, purchaseToken) => {
-    const api = getPublisherClient();
-    await api.purchases.products.acknowledge({
-        packageName: getPackageName(),
-        productId,
-        token: purchaseToken,
-        requestBody: {}
-    });
-};
+    let certificates = await getPubSubCertificates();
+    if (!certificates[keyId]) {
+        cachedPubSubCerts = null;
+        certificates = await getPubSubCertificates();
+    }
+    if (!certificates[keyId]) {
+        throw new Error("Pub/Sub OIDC signing certificate was not found.");
+    }
 
-const consumeProduct = async (productId, purchaseToken) => {
-    const api = getPublisherClient();
-    await api.purchases.products.consume({
-        packageName: getPackageName(),
-        productId,
-        token: purchaseToken
-    });
-};
-
-const acknowledgeSubscription = async (purchaseToken) => {
-    const api = getPublisherClient();
-    await api.purchases.subscriptions.acknowledge({
-        packageName: getPackageName(),
-        token: purchaseToken,
-        requestBody: {}
+    return jwt.verify(idToken, certificates[keyId], {
+        algorithms: ["RS256"],
+        audience,
+        issuer: ["accounts.google.com", "https://accounts.google.com"]
     });
 };
 
 module.exports = {
     getProductPurchase,
     getSubscriptionPurchase,
-    verifyPubSubToken,
-    acknowledgeProduct,
-    consumeProduct,
-    acknowledgeSubscription
+    verifyPubSubToken
 };

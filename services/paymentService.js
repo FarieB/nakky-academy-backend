@@ -1493,9 +1493,9 @@ const verifyGooglePlayPurchase = async (user, payload = {}) => {
         amount = configuredPrice;
     }
 
-    // The mobile app calls finishTransaction only after this server-side
-    // verification succeeds. This acknowledges the purchase and consumes
-    // one-time consumables through the Play Billing client.
+    // The mobile app calls finishTransaction after this server-side
+    // verification succeeds. The Play Billing client acknowledges the
+    // purchase and consumes only the employer 120-day consumable.
 
     const payment = await Payment.create({
         user: user._id,

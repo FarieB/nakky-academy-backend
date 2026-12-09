@@ -57,6 +57,12 @@ const getSubscriptionPurchase = async (purchaseToken) => {
     return response.data;
 };
 
+const verifyPubSubToken = async (idToken, audience) => {
+    const oauth = new google.auth.OAuth2();
+    const ticket = await oauth.verifyIdToken({ idToken, audience });
+    return ticket.getPayload();
+};
+
 const acknowledgeProduct = async (productId, purchaseToken) => {
     const api = getPublisherClient();
     await api.purchases.products.acknowledge({
@@ -88,6 +94,7 @@ const acknowledgeSubscription = async (purchaseToken) => {
 module.exports = {
     getProductPurchase,
     getSubscriptionPurchase,
+    verifyPubSubToken,
     acknowledgeProduct,
     consumeProduct,
     acknowledgeSubscription

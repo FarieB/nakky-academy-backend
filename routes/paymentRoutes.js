@@ -15,6 +15,14 @@ const upload =
     require("../middleware/upload");
 
 
+// Google Play RTDN is authenticated using Pub/Sub OIDC.
+// It is intentionally not protected by the app's user JWT middleware.
+router.post(
+    "/google-play/rtdn",
+    paymentController.googlePlayRtdn
+);
+
+
 // =====================================================
 // GOOGLE PLAY PRODUCT CONFIGURATION
 // =====================================================

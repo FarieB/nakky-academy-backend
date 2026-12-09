@@ -197,11 +197,6 @@ const PaymentSchema = new mongoose.Schema(
     }
 );
 
-PaymentSchema.index(
-    { googlePlayPurchaseToken: 1 },
-    { unique: true, sparse: true }
-);
-
 module.exports =
     mongoose.models.Payment ||
     mongoose.model("Payment", PaymentSchema);

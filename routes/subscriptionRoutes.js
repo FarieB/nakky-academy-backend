@@ -8,6 +8,7 @@ const {
   createPlan,
   getPlans,
   getMySubscription,
+  updateGooglePlayPlan,
 } = require("../controllers/subscriptionController");
 
 
@@ -18,6 +19,16 @@ router.post(
   "/plan",
   protect,
   createPlan
+);
+
+
+// ==============================
+// ADMIN: Update Google Play product mapping for an existing plan
+// ==============================
+router.patch(
+  "/plan/:planId/google-play",
+  protect,
+  updateGooglePlayPlan
 );
 
 

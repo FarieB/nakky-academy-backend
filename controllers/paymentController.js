@@ -752,6 +752,7 @@ exports.getGooglePlayConfig = async (req, res) => {
                 purchaseType: "candidate_verification",
                 productId: process.env.GOOGLE_PLAY_CANDIDATE_PRODUCT_ID || null,
                 amount: Number.isFinite(price) ? price : null,
+                basePlanId: process.env.GOOGLE_PLAY_CANDIDATE_BASE_PLAN_ID || null,
                 billingType: "prepaid"
             });
         }

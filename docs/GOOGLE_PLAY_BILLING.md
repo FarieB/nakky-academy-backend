@@ -16,6 +16,7 @@ Set these environment variables on the backend host:
 - `GOOGLE_PLAY_PACKAGE_NAME=za.co.nakkyacademy.app`
 - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`: the service-account JSON for an account granted access to the app in Play Console.
 - `GOOGLE_PLAY_CANDIDATE_PRODUCT_ID`
+- `GOOGLE_PLAY_CANDIDATE_BASE_PLAN_ID` (optional if the candidate product has only one base plan)
 - `GOOGLE_PLAY_CANDIDATE_PRICE_ZAR`
 - `GOOGLE_PLAY_PUBSUB_AUDIENCE`: the exact audience configured on the Pub/Sub push subscription.
 - `GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT_EMAIL`: the email claim of the service account used for authenticated Pub/Sub push.
@@ -36,3 +37,22 @@ The mobile app must call Expo IAP's `finishTransaction` only after the verificat
 - Test with Play Console license testers and an internal testing track on a real Android device.
 - Run `npm install` in the backend repository to refresh `package-lock.json` after adding `googleapis`.
 - Do not deploy until RTDN handling, refund/revocation handling, and end-to-end purchase tests are complete.
+
+
+## Mapping existing employer plans
+
+Use the admin endpoint after signing in as an admin:
+
+`PATCH /api/subscriptions/plan/:planId/google-play`
+
+Example JSON body:
+
+```json
+{
+  "googlePlayProductId": "nakky_employer_subscription",
+  "googlePlayBasePlanId": "monthly",
+  "billingType": "subscription"
+}
+```
+
+For the 120-day employer package, set `billingType` to `one_time` and omit the base plan ID. For each course, an admin can set `googlePlayProductId` when creating or updating the course.

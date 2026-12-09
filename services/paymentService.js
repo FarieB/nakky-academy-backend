@@ -1415,10 +1415,13 @@ const verifyGooglePlayPurchase = async (user, payload = {}) => {
                 throw new Error("Google Play has not confirmed this subscription purchase.");
             }
         } else {
+            if (!plan.googlePlayBasePlanId) {
+                throw new Error("Configure the Google Play base plan ID for this employer subscription.");
+            }
             subscriptionPurchase = await googlePlay.getSubscriptionPurchase(purchaseToken);
             const lineItem = (subscriptionPurchase.lineItems || []).find(item =>
                 item.productId === productId &&
-                (!plan.googlePlayBasePlanId || item.offerDetails?.basePlanId === plan.googlePlayBasePlanId)
+                item.offerDetails?.basePlanId === plan.googlePlayBasePlanId
             );
             if (!lineItem) throw new Error("Google Play subscription does not match the selected plan.");
             if (!lineItem.autoRenewingPlan) {
@@ -1470,7 +1473,11 @@ const verifyGooglePlayPurchase = async (user, payload = {}) => {
         if (!profile) throw new Error("Candidate profile not found.");
 
         subscriptionPurchase = await googlePlay.getSubscriptionPurchase(purchaseToken);
-        const lineItem = (subscriptionPurchase.lineItems || []).find(item => item.productId === productId);
+        const expectedCandidateBasePlanId = process.env.GOOGLE_PLAY_CANDIDATE_BASE_PLAN_ID;
+        const lineItem = (subscriptionPurchase.lineItems || []).find(item =>
+            item.productId === productId &&
+            (!expectedCandidateBasePlanId || item.offerDetails?.basePlanId === expectedCandidateBasePlanId)
+        );
         if (!lineItem) throw new Error("Google Play subscription does not match candidate verification.");
         if (!lineItem.prepaidPlan) {
             throw new Error("Candidate verification must use a prepaid one-year Google Play plan with no automatic renewal.");

@@ -1371,6 +1371,7 @@ const verifyGooglePlayPurchase = async (user, payload = {}) => {
     let subscriptionPurchase = null;
 
     if (purchaseType === "course") {
+        if (user.role !== "student") throw new Error("Only student accounts can purchase courses.");
         if (!courseId) throw new Error("Course ID is required.");
         const course = await Course.findById(courseId);
         if (!course || !course.published) throw new Error("Course is unavailable.");

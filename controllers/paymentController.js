@@ -738,3 +738,34 @@ exports.verifyGooglePlayPurchase = async (req, res) => {
         });
     }
 };
+
+
+// =====================================================
+// GOOGLE PLAY PRODUCT CONFIGURATION
+// =====================================================
+
+exports.getGooglePlayConfig = async (req, res) => {
+    try {
+        if (req.user.role === "candidate") {
+            const price = Number(process.env.GOOGLE_PLAY_CANDIDATE_PRICE_ZAR);
+            return res.json({
+                purchaseType: "candidate_verification",
+                productId: process.env.GOOGLE_PLAY_CANDIDATE_PRODUCT_ID || null,
+                amount: Number.isFinite(price) ? price : null,
+                billingType: "prepaid"
+            });
+        }
+
+        if (req.user.role === "employer") {
+            const plans = await SubscriptionPlan.find({ isActive: true })
+                .select("_id name price durationDays googlePlayProductId googlePlayBasePlanId billingType")
+                .sort({ price: 1 });
+            return res.json({ purchaseType: "employer_subscription", plans });
+        }
+
+        return res.status(403).json({ message: "Google Play product configuration is not available for this account." });
+    } catch (err) {
+        console.error("GOOGLE PLAY CONFIG ERROR:", err);
+        return res.status(500).json({ message: err.message || "Unable to load Google Play products." });
+    }
+};

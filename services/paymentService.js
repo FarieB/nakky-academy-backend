@@ -1360,6 +1360,9 @@ const verifyGooglePlayPurchase = async (user, payload = {}) => {
                 (!plan.googlePlayBasePlanId || item.offerDetails?.basePlanId === plan.googlePlayBasePlanId)
             );
             if (!lineItem) throw new Error("Google Play subscription does not match the selected plan.");
+            if (!lineItem.autoRenewingPlan) {
+                throw new Error("This employer plan must be configured as an auto-renewing Google Play subscription.");
+            }
             expiryDate = lineItem.expiryTime ? new Date(lineItem.expiryTime) : null;
             if (!expiryDate || expiryDate <= new Date()) {
                 throw new Error("Google Play subscription is not currently active.");
@@ -1408,6 +1411,9 @@ const verifyGooglePlayPurchase = async (user, payload = {}) => {
         subscriptionPurchase = await googlePlay.getSubscriptionPurchase(purchaseToken);
         const lineItem = (subscriptionPurchase.lineItems || []).find(item => item.productId === productId);
         if (!lineItem) throw new Error("Google Play subscription does not match candidate verification.");
+        if (!lineItem.prepaidPlan) {
+            throw new Error("Candidate verification must use a prepaid one-year Google Play plan with no automatic renewal.");
+        }
         expiryDate = lineItem.expiryTime ? new Date(lineItem.expiryTime) : null;
         if (!expiryDate || expiryDate <= new Date() ||
             !["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD"].includes(subscriptionPurchase.subscriptionState || "")) {
@@ -1419,14 +1425,9 @@ const verifyGooglePlayPurchase = async (user, payload = {}) => {
         amount = configuredPrice;
     }
 
-    // Acknowledge only after Google has confirmed the purchase and before granting access.
-    const acknowledged = purchaseType === "employer_subscription" && relatedSubscription
-        ? (relatedSubscription && (await SubscriptionPlan.findById(relatedSubscription.plan))?.billingType === "one_time"
-            ? await googlePlay.acknowledgeProduct(productId, purchaseToken)
-            : await googlePlay.acknowledgeSubscription(purchaseToken))
-        : purchaseType === "candidate_verification"
-            ? await googlePlay.acknowledgeSubscription(purchaseToken)
-            : await googlePlay.acknowledgeProduct(productId, purchaseToken);
+    // The mobile app calls finishTransaction only after this server-side
+    // verification succeeds. This acknowledges the purchase and consumes
+    // one-time consumables through the Play Billing client.
 
     const payment = await Payment.create({
         user: user._id,
@@ -1472,11 +1473,6 @@ const verifyGooglePlayPurchase = async (user, payload = {}) => {
                 subscriptionStatus: "active",
                 currentSubscription: relatedSubscription._id
             });
-        } else {
-            const plan = await SubscriptionPlan.findById(relatedSubscription.plan);
-            if (plan?.billingType === "one_time") {
-                await googlePlay.consumeProduct(productId, purchaseToken);
-            }
         }
     }
 

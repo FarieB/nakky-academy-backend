@@ -1631,6 +1631,44 @@ const processGooglePlayNotification = async (notification) => {
         return { processed: true, notificationType: "subscription", state };
     }
 
+    const voidedNotice = notification?.voidedPurchaseNotification;
+    if (voidedNotice?.purchaseToken) {
+        const payment = await Payment.findOne({
+            googlePlayPurchaseToken: voidedNotice.purchaseToken
+        }).select("+googlePlayPurchaseToken");
+
+        if (!payment) {
+            return { processed: false, reason: "Voided purchase token not found." };
+        }
+
+        payment.status = "refunded";
+        payment.refundedAt = new Date();
+        payment.refundReason = "Google Play voided purchase notification";
+        await payment.save();
+
+        if (payment.type === "course") {
+            await Enrollment.findByIdAndUpdate(payment.referenceId, {
+                paymentStatus: "failed"
+            });
+        } else if (payment.type === "subscription") {
+            const subscription = await Subscription.findById(payment.referenceId);
+            if (subscription) {
+                subscription.status = "cancelled";
+                await subscription.save();
+                await User.findByIdAndUpdate(subscription.employer, {
+                    subscriptionStatus: "inactive",
+                    currentSubscription: null
+                });
+            }
+        } else if (payment.type === "verification") {
+            await User.findByIdAndUpdate(payment.user, {
+                subscriptionStatus: "inactive"
+            });
+        }
+
+        return { processed: true, notificationType: "voided_purchase" };
+    }
+
     if (productNotice?.purchaseToken) {
         const purchaseToken = productNotice.purchaseToken;
         const payment = await Payment.findOne({

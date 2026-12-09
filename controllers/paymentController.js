@@ -769,3 +769,41 @@ exports.getGooglePlayConfig = async (req, res) => {
         return res.status(500).json({ message: err.message || "Unable to load Google Play products." });
     }
 };
+
+
+// =====================================================
+// GOOGLE PLAY RTDN PUB/SUB PUSH ENDPOINT
+// =====================================================
+
+exports.googlePlayRtdn = async (req, res) => {
+    try {
+        const audience = process.env.GOOGLE_PLAY_PUBSUB_AUDIENCE;
+        const expectedEmail = process.env.GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT_EMAIL;
+        const authorization = req.headers.authorization || "";
+        const idToken = authorization.startsWith("Bearer ")
+            ? authorization.slice(7)
+            : "";
+
+        if (!audience || !expectedEmail || !idToken) {
+            return res.status(401).json({ message: "Unauthorised notification." });
+        }
+
+        const googlePlay = require("../services/googlePlayService");
+        const tokenPayload = await googlePlay.verifyPubSubToken(idToken, audience);
+        if (!tokenPayload || tokenPayload.email !== expectedEmail || tokenPayload.email_verified !== true) {
+            return res.status(403).json({ message: "Invalid Pub/Sub identity." });
+        }
+
+        const encodedData = req.body?.message?.data;
+        if (!encodedData) {
+            return res.status(400).json({ message: "Pub/Sub message data is missing." });
+        }
+
+        const notification = JSON.parse(Buffer.from(encodedData, "base64").toString("utf8"));
+        await paymentService.processGooglePlayNotification(notification);
+        return res.status(200).json({ received: true });
+    } catch (err) {
+        console.error("GOOGLE PLAY RTDN ERROR:", err);
+        return res.status(500).json({ message: "Notification processing failed." });
+    }
+};

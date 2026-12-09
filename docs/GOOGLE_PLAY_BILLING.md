@@ -4,7 +4,7 @@
 
 Create and activate the products in Google Play Console before testing purchases. Product IDs must match exactly between Play Console and Nakky Academy.
 
-- Candidate verification: a **prepaid one-year subscription base plan** (not auto-renewing). Set `GOOGLE_PLAY_CANDIDATE_PRODUCT_ID` and `GOOGLE_PLAY_CANDIDATE_PRICE_ZAR`.
+- Candidate verification: a **prepaid one-year subscription base plan** (not auto-renewing). Set `GOOGLE_PLAY_CANDIDATE_PRODUCT_ID`, `GOOGLE_PLAY_CANDIDATE_PRICE_ZAR`, and optionally `GOOGLE_PLAY_CANDIDATE_BASE_PLAN_ID` when the product has multiple base plans.
 - Employer monthly and annual plans: auto-renewing subscription base plans. Set `googlePlayProductId`, `googlePlayBasePlanId`, and `billingType: "subscription"` on each `SubscriptionPlan`.
 - Employer 120-day plan: one-time in-app product. Set `googlePlayProductId` and `billingType: "one_time"` on its `SubscriptionPlan`. Its Nakky entitlement duration is controlled by `durationDays`.
 - Student courses: one-time, non-consumable in-app products. Set each course's `googlePlayProductId`. Course price is R1,420 in Nakky Academy.
@@ -45,7 +45,7 @@ The mobile app must call Expo IAP's `finishTransaction` only after the verificat
 
 - Configure Real-time Developer Notifications (RTDN) to publish to a Pub/Sub topic and configure an authenticated push subscription targeting `POST /api/payments/google-play/rtdn`. Set the expected OIDC audience and push service-account email above. Verify the push subscription and test renewal/cancellation events before production. The handler fetches the latest subscription state from Google before updating access. One-time product cancellation events are also processed.
 - Test with Play Console license testers and an internal testing track on a real Android device.
-- Run `npm install` in the backend repository to refresh `package-lock.json` after adding `googleapis`.
+- In the mobile repository, run `npx expo install expo-iap` and commit the refreshed `package-lock.json`. The backend uses its existing `axios` and `jsonwebtoken` dependencies for Google API authentication.
 - Do not deploy until RTDN handling, refund/revocation handling, and end-to-end purchase tests are complete.
 
 

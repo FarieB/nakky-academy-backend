@@ -16,6 +16,17 @@ const upload =
 
 
 // =====================================================
+// GOOGLE PLAY PRODUCT CONFIGURATION
+// =====================================================
+
+router.get(
+    "/google-play/config",
+    authMiddleware,
+    paymentController.getGooglePlayConfig
+);
+
+
+// =====================================================
 // VERIFY GOOGLE PLAY PURCHASE
 // =====================================================
 

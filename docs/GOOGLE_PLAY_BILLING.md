@@ -17,6 +17,8 @@ Set these environment variables on the backend host:
 - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`: the service-account JSON for an account granted access to the app in Play Console.
 - `GOOGLE_PLAY_CANDIDATE_PRODUCT_ID`
 - `GOOGLE_PLAY_CANDIDATE_PRICE_ZAR`
+- `GOOGLE_PLAY_PUBSUB_AUDIENCE`: the exact audience configured on the Pub/Sub push subscription.
+- `GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT_EMAIL`: the email claim of the service account used for authenticated Pub/Sub push.
 
 Do not put service-account credentials in the mobile app or commit them to Git. Keep the private key in the hosting provider's secret manager.
 
@@ -30,7 +32,7 @@ The mobile app must call Expo IAP's `finishTransaction` only after the verificat
 
 ## Important before production
 
-- Configure Real-time Developer Notifications (RTDN) and a verified Pub/Sub push endpoint so renewals, cancellations, refunds, revocations, grace periods, and expiry are synchronized after the initial purchase.
+- Configure Real-time Developer Notifications (RTDN) to publish to a Pub/Sub topic and configure an authenticated push subscription targeting `POST /api/payments/google-play/rtdn`. Set the expected OIDC audience and push service-account email above. Verify the push subscription and test renewal/cancellation events before production. The handler fetches the latest subscription state from Google before updating access. One-time product cancellation events are also processed.
 - Test with Play Console license testers and an internal testing track on a real Android device.
 - Run `npm install` in the backend repository to refresh `package-lock.json` after adding `googleapis`.
 - Do not deploy until RTDN handling, refund/revocation handling, and end-to-end purchase tests are complete.

@@ -904,6 +904,7 @@ exports.getCourseById = async (
             level: course.level,
             duration: course.duration,
             price: course.price,
+            googlePlayProductId: course.googlePlayProductId || null,
             image: course.image,
             published: course.published,
             certificate: course.certificate,
@@ -993,6 +994,7 @@ exports.createCourse = async (
             published,
             certificate,
             passMark,
+            googlePlayProductId,
         } = req.body;
 
         if (!title || !title.trim()) {
@@ -1076,6 +1078,9 @@ exports.createCourse = async (
                  * FIXED COURSE PRICE
                  */
                 price: 1420,
+
+                googlePlayProductId:
+                    String(googlePlayProductId || "").trim(),
 
                 published:
                     Boolean(published),
@@ -1166,6 +1171,7 @@ exports.updateCourse = async (
             published,
             certificate,
             passMark,
+            googlePlayProductId,
         } = req.body;
 
         if (title !== undefined) {
@@ -1234,6 +1240,11 @@ exports.updateCourse = async (
          * Course price is ALWAYS R1,420.
          */
         course.price = 1420;
+
+        if (googlePlayProductId !== undefined) {
+            course.googlePlayProductId =
+                String(googlePlayProductId || "").trim();
+        }
 
         if (published !== undefined) {
             course.published =
